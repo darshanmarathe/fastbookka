@@ -1,59 +1,36 @@
-import sqlite3
 from typing import List, Optional
 from models.chapters import Chapter, ContentType, ChapterStatus
-from utils.env import ENV
+from db.db_connector import DBConnector
 
 
 class ChapterRepository:
-    def __init__(self, db_path: str = ENV.db_url()):
-        self.conn = sqlite3.connect(db_path, check_same_thread=False)
-        self.create_table()
-
-    def create_table(self):
-        cursor = self.conn.cursor()
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS chapters (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                book_id INTEGER NOT NULL,
-                chapter_title TEXT NOT NULL,
-                content TEXT,
-                content_type TEXT,
-                chapter_price REAL,
-                publishDate TEXT,
-                status TEXT,
-                FOREIGN KEY(book_id) REFERENCES books(id)
-            )
-        """
-        )
-        self.conn.commit()
+    def __init__(self):
+        self.db_connector = DBConnector()
 
     def add_chapter(self, chapter: Chapter) -> Chapter:
-        cursor = self.conn.cursor()
-        cursor.execute(
-            """
+        query = """
             INSERT INTO chapters (
                 book_id, chapter_title, content, content_type, chapter_price, publishDate, status
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-            (
-                chapter.book_id,
-                chapter.chapter_title,
-                chapter.content,
-                chapter.content_type.value,
-                chapter.chapter_price,
-                chapter.publishDate.isoformat() if chapter.publishDate else None,
-                chapter.status.value,
-            ),
+        """
+        values = (
+            chapter.book_id,
+            chapter.chapter_title,
+            chapter.content,
+            chapter.content_type.value,
+            chapter.chapter_price,
+            chapter.publishDate.isoformat() if chapter.publishDate else None,
+            chapter.status.value,
         )
-        self.conn.commit()
-        chapter.id = cursor.lastrowid
+        with self.db_connector as cursor:
+            cursor.execute(query, values)
+            chapter.id = cursor.lastrowid
         return chapter
 
     def get_chapter(self, chapter_id: int) -> Optional[Chapter]:
-        cursor = self.conn.cursor()
-        cursor.execute("SELECT * FROM chapters WHERE id = ?", (chapter_id,))
-        row = cursor.fetchone()
+        query = "SELECT * FROM chapters WHERE id = ?"
+        values = (chapter_id,)
+        row = self.db_connector.fetch_one(query, values)
         if row:
             return Chapter(
                 id=row[0],
@@ -68,9 +45,9 @@ class ChapterRepository:
         return None
 
     def get_chapters_by_book(self, book_id: int) -> List[Chapter]:
-        cursor = self.conn.cursor()
-        cursor.execute("SELECT * FROM chapters WHERE book_id = ?", (book_id,))
-        rows = cursor.fetchall()
+        query = "SELECT * FROM chapters WHERE book_id = ?"
+        values = (book_id,)
+        rows = self.db_connector.fetch_all(query, values)
         return [
             Chapter(
                 id=row[0],
@@ -86,12 +63,9 @@ class ChapterRepository:
         ]
 
     def get_chapters_by_book_published(self, book_id: int) -> List[Chapter]:
-        cursor = self.conn.cursor()
-        cursor.execute(
-            "SELECT * FROM chapters WHERE book_id = ? AND status = ?",
-            (book_id, ChapterStatus.Published.value),
-        )
-        rows = cursor.fetchall()
+        query = "SELECT * FROM chapters WHERE book_id = ? AND status = ?"
+        values = (book_id, ChapterStatus.Published.value)
+        rows = self.db_connector.fetch_all(query, values)
         return [
             Chapter(
                 id=row[0],
@@ -107,9 +81,7 @@ class ChapterRepository:
         ]
 
     def update_chapter(self, chapter_id: int, chapter: Chapter) -> bool:
-        cursor = self.conn.cursor()
-        cursor.execute(
-            """
+        query = """
             UPDATE chapters SET
                 book_id = ?,
                 chapter_title = ?,
@@ -119,23 +91,24 @@ class ChapterRepository:
                 publishDate = ?,
                 status = ?
             WHERE id = ?
-        """,
-            (
-                chapter.book_id,
-                chapter.chapter_title,
-                chapter.content,
-                chapter.content_type.value,
-                chapter.chapter_price,
-                chapter.publishDate.isoformat() if chapter.publishDate else None,
-                chapter.status.value,
-                chapter_id,
-            ),
+        """
+        values = (
+            chapter.book_id,
+            chapter.chapter_title,
+            chapter.content,
+            chapter.content_type.value,
+            chapter.chapter_price,
+            chapter.publishDate.isoformat() if chapter.publishDate else None,
+            chapter.status.value,
+            chapter_id,
         )
-        self.conn.commit()
-        return cursor.rowcount > 0
+        with self.db_connector as cursor:
+            cursor.execute(query, values)
+            return cursor.rowcount > 0
 
     def delete_chapter(self, chapter_id: int) -> bool:
-        cursor = self.conn.cursor()
-        cursor.execute("DELETE FROM chapters WHERE id = ?", (chapter_id,))
-        self.conn.commit()
-        return cursor.rowcount > 0
+        query = "DELETE FROM chapters WHERE id = ?"
+        values = (chapter_id,)
+        with self.db_connector as cursor:
+            cursor.execute(query, values)
+            return cursor.rowcount > 0

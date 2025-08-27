@@ -1,31 +1,59 @@
-GET  http://127.0.0.1:8000
-###
-GET   http://127.0.0.1:8000/users/
-###
-GET   http://127.0.0.1:8000/users/1
-###
-POST  http://127.0.0.1:8000/users/  HTTP/1.1
-content-type: application/json
+@baseUrl = https://fastbookka.onrender.com
 
-{
-  "id": 0,
-  "username": "johndoe",
-  "email": "johndoe@example.com",
-  "dob": "1990-05-15T00:00:00",
-  "password": "Tomcat@1999"
-}
-
+GET  {{baseUrl}}
 ###
 
-POST  http://127.0.0.1:8000/users/login/
+
+# login
+# @name user_login
+POST  {{baseUrl}}/users/login/
 content-type: application/json
 
 {   
     "username": "johndoe",
     "password": "Tomcat@1999"
 }
+
+
 ###
-PUT   http://127.0.0.1:8000/users/1/password
+@authToken={{user_login.response.body.access_token}}
+
+# @name get_users
+GET   {{baseUrl}}/users/
+Authorization: Bearer {{authToken}}
+
+###
+GET   {{baseUrl}}/users/1
+Authorization: Bearer {{authToken}}
+
+###
+POST  {{baseUrl}}/users/  HTTP/1.1
+content-type: application/json
+
+{
+  "id": 0,
+  "username": "darshanmarathe",
+  "email": "darshanmarathe@example.com",
+  "dob": "1990-05-15T00:00:00",
+  "password": "Darsh@1111"
+}
+
+###
+
+
+
+###
+POST  {{baseUrl}}/users/login/
+content-type: application/json
+
+{   
+    "username": "johndoe",
+    "password": "WrongPass@1999"
+}
+
+
+###
+PUT   {{baseUrl}}/users/1/password
 content-type: application/json
 
 {
@@ -33,6 +61,6 @@ content-type: application/json
     "newPassword": "newSecurePassword456!"
 }
 ###
-PUT   http://127.0.0.1:8000/users/1
+PUT   {{baseUrl}}/users/1
 ###
-DELETE http://127.0.0.1:8000/users/1
+DELETE {{baseUrl}}/users/1

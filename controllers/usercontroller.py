@@ -113,7 +113,10 @@ class UserController:
         return {"access_token": token, "token_type": "bearer"}
 
     def change_password(
-        self, id: int, password_change: UserPasswordChange, user: dict = Depends(jwt_auth)
+        self,
+        id: int,
+        password_change: UserPasswordChange,
+        user: dict = Depends(jwt_auth),
     ) -> bool:
         db_user = self.userRepo.get_user(id)
         if not db_user or not self.pwd_context.verify(
