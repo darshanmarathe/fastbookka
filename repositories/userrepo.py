@@ -78,6 +78,7 @@ class UserRepository:
                 createdAt=row[5],
                 lastLoggedin=row[6],
             )
+        print(row.password)
         return None
 
     def check_user_exists(self, username: str) -> bool:

@@ -1,10 +1,33 @@
-GET  http://127.0.0.1:8000
+@baseUrl = http://127.0.0.1:8000
+
+GET  {{baseUrl}}
 ###
-GET   http://127.0.0.1:8000/users/
+
+
+# login
+# @name user_login
+POST  {{baseUrl}}/users/login/
+content-type: application/json
+
+{   
+    "username": "johndoe",
+    "password": "Tomcat@1999"
+}
+
+
 ###
-GET   http://127.0.0.1:8000/users/1
+@authToken={{user_login.response.body.access_token}}
+
+# @name get_users
+GET   {{baseUrl}}/users/
+Authorization: Bearer {{authToken}}
+
 ###
-POST  http://127.0.0.1:8000/users/  HTTP/1.1
+GET   {{baseUrl}}/users/1
+Authorization: Bearer {{authToken}}
+
+###
+POST  {{baseUrl}}/users/  HTTP/1.1
 content-type: application/json
 
 {
@@ -17,15 +40,20 @@ content-type: application/json
 
 ###
 
-POST  http://127.0.0.1:8000/users/login/
+
+
+###
+POST  {{baseUrl}}/users/login/
 content-type: application/json
 
 {   
     "username": "johndoe",
-    "password": "Tomcat@1999"
+    "password": "WrongPass@1999"
 }
+
+
 ###
-PUT   http://127.0.0.1:8000/users/1/password
+PUT   {{baseUrl}}/users/1/password
 content-type: application/json
 
 {
@@ -33,6 +61,6 @@ content-type: application/json
     "newPassword": "newSecurePassword456!"
 }
 ###
-PUT   http://127.0.0.1:8000/users/1
+PUT   {{baseUrl}}/users/1
 ###
-DELETE http://127.0.0.1:8000/users/1
+DELETE {{baseUrl}}/users/1

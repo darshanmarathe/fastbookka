@@ -1,11 +1,15 @@
-from fastapi import APIRouter, HTTPException, status
-from typing import List
+from fastapi import APIRouter, HTTPException, status, Depends
+from typing import List, Dict
 
-from tomlkit import datetime
-from models.user import User, UserLogin
+from models.user import User, UserLogin, UserPasswordChange
 from repositories.userrepo import UserRepository
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from passlib.context import CryptContext  # type: ignore
+import importlib.metadata as importlib_metadata
+from utils.auth import jwt_auth
+import jwt
+from utils.env import ENV
+import importlib.metadata as importlib_metadata
 
 
 class UserController:
@@ -20,14 +24,14 @@ class UserController:
         self.router.get("/{id}")(self.show)
         self.router.post("/")(self.store)
         self.router.post("/login")(self.login)
-        # self.router.put("/{id}/password")(self.change_password)
+        self.router.put("/{id}/password")(self.change_password)
         # self.router.put("/{id}")(self.update)
         # self.router.delete("/{id}")(self.destroy)
 
-    def index(self) -> List[User]:
+    def index(self, user: dict = Depends(jwt_auth)) -> List[User]:
         return self.userRepo.get_all_users()
 
-    def show(self, id: int) -> User:
+    def show(self, id: int, user: dict = Depends(jwt_auth)) -> User:
         user = self.userRepo.get_user(id)
         if not user:
             raise HTTPException(
@@ -58,25 +62,68 @@ class UserController:
         new_user = self.userRepo.add_user(user)
         return new_user
 
-    def login(self, user: UserLogin) -> User:
+    def login(self, user: UserLogin) -> Dict[str, str]:
         db_user = self.userRepo.get_user_by_username(user.username)
-        print(user, db_user)
-        if not db_user or not self.pwd_context.verify(user.password, db_user.password):
+        if not db_user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
             )
-        return user
 
-    # def change_password(
-    #     self, username: str, old_password: str, new_password: str
-    # ) -> bool:
-    #     user = self.userRepo.get_user_by_username(username)
-    #     if not user or not self.pwd_context.verify(old_password, user.password):
-    #         raise HTTPException(
-    #             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
-    #         )
-    #     user.password = self.pwd_context.hash(new_password)
-    #     return self.userRepo.update_user(id, user)
+        try:
+            valid = self.pwd_context.verify(user.password, db_user.password)
+        except AttributeError:
+            # Likely bcrypt/passlib incompatibility — surface versions for debugging
+            try:
+                bcrypt_ver = importlib_metadata.version("bcrypt")
+            except Exception:
+                bcrypt_ver = "unknown"
+            try:
+                passlib_ver = importlib_metadata.version("passlib")
+            except Exception:
+                passlib_ver = "unknown"
+            detail = (
+                "Password verification failed due to bcrypt/passlib incompatibility. "
+                f"bcrypt={bcrypt_ver} passlib={passlib_ver}. "
+                "Run `poetry add --upgrade bcrypt passlib` or reinstall bcrypt."
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=detail
+            )
+
+        if not valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
+            )
+
+        # Create JWT
+        secret = ENV.get("JWT_SECRET", "change-me")
+        try:
+            exp_seconds = int(ENV.get("JWT_EXP_SECONDS", 3600))
+        except Exception:
+            exp_seconds = 3600
+
+        now = datetime.now(timezone.utc)
+        payload = {
+            "sub": db_user.username,
+            "user_id": db_user.id,
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(seconds=exp_seconds)).timestamp()),
+        }
+        token = jwt.encode(payload, secret, algorithm="HS256")
+        return {"access_token": token, "token_type": "bearer"}
+
+    def change_password(
+        self, id: int, password_change: UserPasswordChange, user: dict = Depends(jwt_auth)
+    ) -> bool:
+        db_user = self.userRepo.get_user(id)
+        if not db_user or not self.pwd_context.verify(
+            password_change.old_password, db_user.password
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
+            )
+        db_user.password = self.pwd_context.hash(password_change.new_password)
+        return self.userRepo.update_user(id, db_user)
 
     # def update(self, id: int, user: User) -> User:
     #     existing = self.userRepo.get_user(id)

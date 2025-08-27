@@ -19,7 +19,7 @@ class UserLogin(BaseModel):
     username: str
     password: str
 
-class UserChangePassword(BaseModel):
-    username: str
-    oldPassword: str
-    newPassword: str
+
+class UserPasswordChange(BaseModel):
+    old_password: str
+    new_password: str
